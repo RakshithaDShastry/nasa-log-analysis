@@ -1,0 +1,9 @@
+data/
+venv/
+flume_data/
+flume_checkpoint/
+*.log
+__pycache__/
+DEMO_SCRIPT.md
+VIVA_QA.md
+demo_queries.sh
