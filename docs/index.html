@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NASA Web Server Log Analysis Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b2430;--muted:#5d6978;--line:#dde2e8;--a:#1f6feb;--b:#e08a00;--bad:#c9372c;--gap:#fdecc8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f141a;--card:#18202a;--text:#e8edf3;--muted:#9aa7b6;--line:#2a3441;--a:#5aa2ff;--b:#f0a63a;--bad:#ff7b6e;--gap:#3a3017;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f141a;--card:#18202a;--text:#e8edf3;--muted:#9aa7b6;--line:#2a3441;--a:#5aa2ff;--b:#f0a63a;--bad:#ff7b6e;--gap:#3a3017;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:1.1rem;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi b{display:block;font-size:1.4rem}
+.kpi span{color:var(--muted);font-size:.85rem}
+.card{margin-bottom:14px}
+.note{color:var(--muted);font-size:.88rem;margin:4px 0 10px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font-size:11px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.tabs button{background:none;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:.88rem;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--a);border-color:var(--a);color:#fff}
+.row{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:.85rem;margin:5px 0}
+.row .n{overflow-wrap:anywhere}
+.row .bar{height:14px;border-radius:4px;background:var(--a)}
+.row.bad .bar{background:var(--bad)}
+.row.alt .bar{background:var(--b)}
+.row .v{font-variant-numeric:tabular-nums;color:var(--muted)}
+#hover{min-height:1.5em;font-size:.9rem}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.flow span{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.9rem}
+ul{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+footer{color:var(--muted);font-size:.85rem;margin-top:18px}
+a{color:var(--a)}
+</style>
+</head>
+<body>
+<main>
+<h1>NASA Web Server Log Analysis</h1>
+<p class="sub">Hadoop pipeline: Flume → HDFS → Hive. NASA Kennedy Space Center web logs, July and August 1995.</p>
+
+<div class="kpis">
+<div class="kpi"><b>3,461,612</b><span>rows in clean Hive table</span></div>
+<div class="kpi"><b>373 MB</b><span>raw logs, 3,461,613 lines</span></div>
+<div class="kpi"><b>58</b><span>days with data (of 62)</span></div>
+<div class="kpi"><b>89.57%</b><span>requests returned HTTP 200</span></div>
+</div>
+
+<section class="card">
+<h2>Requests per day</h2>
+<p class="note">Hover or tap the line. Shaded days have no data: 29, 30, 31 July and 2 August. The cause is not known.</p>
+<div id="hover">Highest day: 13 Jul 1995, 134,203 requests. This matches the STS-70 launch date, but the data does not prove the launch caused it.</div>
+<svg id="daily" viewBox="0 0 760 280" role="img" aria-label="Requests per day line chart"></svg>
+</section>
+
+<section class="card">
+<h2>Requests per hour of day</h2>
+<p class="note">Server local time (UTC-4). Lowest at 04:00 (58,990), highest at 15:00 (230,665).</p>
+<svg id="hourly" viewBox="0 0 760 240" role="img" aria-label="Requests per hour bar chart"></svg>
+</section>
+
+<section class="card">
+<h2>Top 10 lists</h2>
+<div class="tabs" id="tabs"></div>
+<p class="note" id="tabnote"></p>
+<div id="toplist"></div>
+</section>
+
+<div class="cols">
+<section class="card">
+<h2>HTTP status codes</h2>
+<p class="note">All 8 codes add up to 3,461,612.</p>
+<div id="status"></div>
+</section>
+<section class="card">
+<h2>Top 10 days by data sent</h2>
+<p class="note">GiB = 1,073,741,824 bytes.</p>
+<div id="bytes"></div>
+</section>
+</div>
+
+<section class="card">
+<h2>Top 10 days by error rate</h2>
+<p class="note">Error rate = 4xx and 5xx requests divided by all requests. Six of these ten days are weekend days with low traffic.</p>
+<div id="errs"></div>
+</section>
+
+<section class="card">
+<h2>How it works</h2>
+<div class="flow"><span>Log files</span>→<span>Flume (spooling directory)</span>→<span>HDFS (3 files)</span>→<span>Hive (external table, then ORC)</span>→<span>8 queries</span>→<span>Charts</span></div>
+<p class="note">Stack: Hadoop 3.3.6 (single node), Flume 1.11.0, Hive 3.1.3, Ubuntu 22.04 on WSL2.</p>
+</section>
+
+<section class="card">
+<h2>Problems solved</h2>
+<ul>
+<li><b>Flume crash.</b> The 1995 logs contain non-UTF-8 bytes. Fixed with <code>inputCharset = ISO-8859-1</code>.</li>
+<li><b>4-hour time shift.</b> Hive converted the -0400 time to UTC. Fixed by using only the first 20 characters of the time.</li>
+<li><b>Line count off by one.</b> The July file has no final newline, so <code>wc -l</code> misses a line. <code>grep -c ''</code> gives the true count.</li>
+<li><b>Bad rows.</b> 1 cut-off line was dropped. 13 rows have no URL.</li>
+</ul>
+</section>
+
+<section class="card">
+<h2>Limits to keep in mind</h2>
+<ul>
+<li>The data is small (373 MB). This shows the pipeline, not large-scale speed.</li>
+<li>Top hosts are mostly proxies (Prodigy, AOL), so one host means many users.</li>
+<li>Top URLs are logo images, so that list counts files, not page visits.</li>
+<li>This page shows saved results of queries I ran. It does not run new queries.</li>
+</ul>
+</section>
+
+<footer>Data: NASA HTTP logs from <a href="https://ita.ee.lbl.gov/traces/">ita.ee.lbl.gov/traces</a>. All numbers come from my own Hive query outputs.</footer>
+</main>
+<script>
+var J=[64714,60265,89584,70452,94575,100960,87233,38867,35272,72860,80407,92536,134203,84103,45532,47854,74981,64282,72738,66593,64629,35267,39199,64259,62699,58849,61680,27121];
+var A={1:33996,3:41388,4:59557,5:31893,6:32420,7:57362,8:60157,9:60458,10:61248,11:61246,12:38071,13:36480,14:59878,15:58847,16:56653,17:58988,18:56246,19:32094,20:32963,21:55540,22:57762,23:58097,24:52552,25:57321,26:31608,27:32823,28:55496,29:67988,30:80641,31:90125};
+var days=[];
+for(var i=0;i<62;i++){var m=i<31?"Jul":"Aug",d=i<31?i+1:i-30,v=i<31?(J[i]==null?null:J[i]):(A[d]==null?null:A[d]);days.push({l:d+" "+m+" 1995",v:v});}
+var NS="http://www.w3.org/2000/svg";
+function el(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function fmt(n){return n.toLocaleString("en-US")}
+(function(){
+var s=document.getElementById("daily"),W=760,H=280,L=56,R=12,T=12,B=30,max=140000;
+function X(i){return L+i*(W-L-R)/61}function Y(v){return T+(H-T-B)*(1-v/max)}
+for(var g=0;g<=140000;g+=20000){el("line",{x1:L,x2:W-R,y1:Y(g),y2:Y(g),stroke:"var(--line)"},s);var t=el("text",{x:L-6,y:Y(g)+4,"text-anchor":"end"},s);t.textContent=g/1000+"k"}
+days.forEach(function(d,i){if(d.v==null)el("rect",{x:X(i)-4.5,y:T,width:9,height:H-T-B,fill:"var(--gap)"},s)});
+var path="",pen=false;
+days.forEach(function(d,i){if(d.v==null){pen=false;return}path+=(pen?"L":"M")+X(i)+" "+Y(d.v)+" ";pen=true});
+el("path",{d:path,fill:"none",stroke:"var(--a)","stroke-width":2},s);
+days.forEach(function(d,i){if(d.v!=null)el("circle",{cx:X(i),cy:Y(d.v),r:2.5,fill:"var(--a)"},s)});
+[0,10,20,30,40,50,61].forEach(function(i){var t=el("text",{x:X(i),y:H-10,"text-anchor":"middle"},s);t.textContent=days[i].l.slice(0,6)});
+var dot=el("circle",{r:5,fill:"var(--b)",cx:-10,cy:-10},s),h=document.getElementById("hover");
+function mv(e){var r=s.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,i=Math.max(0,Math.min(61,Math.round((x-L)*61/(W-L-R))));var d=days[i];
+if(d.v==null){dot.setAttribute("cx",-10);h.textContent=d.l+": no data"}else{dot.setAttribute("cx",X(i));dot.setAttribute("cy",Y(d.v));h.textContent=d.l+": "+fmt(d.v)+" requests"}}
+s.addEventListener("pointermove",mv);s.addEventListener("pointerdown",mv);
+})();
+(function(){
+var H=[110312,91597,77805,67393,58990,59506,66540,101403,149193,178664,193816,211064,227228,225350,223873,230665,217564,178443,146091,131091,129753,129907,131432,123932];
+var s=document.getElementById("hourly"),W=760,Ht=240,L=48,B=28,T=10,max=250000,bw=(W-L-10)/24;
+for(var g=0;g<=250000;g+=50000){var y=T+(Ht-T-B)*(1-g/max);el("line",{x1:L,x2:W-10,y1:y,y2:y,stroke:"var(--line)"},s);var t=el("text",{x:L-6,y:y+4,"text-anchor":"end"},s);t.textContent=g/1000+"k"}
+H.forEach(function(v,i){var h=(Ht-T-B)*v/max,r=el("rect",{x:L+i*bw+2,y:Ht-B-h,width:bw-4,height:h,rx:2,fill:i==4||i==15?"var(--b)":"var(--a)"},s);el("title",{},r).textContent=i+":00 – "+fmt(v)+" requests";var t=el("text",{x:L+i*bw+bw/2,y:Ht-10,"text-anchor":"middle"},s);t.textContent=i})
+})();
+function bars(id,rows,cls,fm){var c=document.getElementById(id),mx=Math.max.apply(null,rows.map(function(r){return r[1]}));c.innerHTML="";
+rows.forEach(function(r){var d=document.createElement("div");d.className="row "+(cls||"");d.innerHTML='<span class="n"></span><span><div class="bar" style="width:'+Math.max(1,r[1]/mx*100)+'%"></div></span><span class="v"></span>';d.children[0].textContent=r[0];d.children[2].textContent=fm?fm(r):fmt(r[1]);c.appendChild(d)})}
+var TOP={"Hosts":{n:"Hosts, not people: many are proxy servers (Prodigy, AOL) shared by many users.",r:[["piweba3y.prodigy.com",21988],["piweba4y.prodigy.com",16437],["piweba1y.prodigy.com",12825],["edams.ksc.nasa.gov",11964],["163.206.89.4",9697],["news.ti.com",8161],["www-d1.proxy.aol.com",8047],["alyssa.prodigy.com",8037],["siltb10.orl.mmc.com",7573],["www-a2.proxy.aol.com",7516]]},
+"URLs":{n:"Mostly logo images. One page load requests many images, so this counts files, not page visits.",r:[["/images/NASA-logosmall.gif",208798],["/images/KSC-logosmall.gif",164976],["/images/MOSAIC-logosmall.gif",127916],["/images/USA-logosmall.gif",127082],["/images/WORLD-logosmall.gif",125933],["/images/ksclogo-medium.gif",121580],["/ksc.html",83918],["/images/launch-logo.gif",76009],["/history/apollo/images/apollo-logo1.gif",68898],["/shuttle/countdown/",64740]]},
+"404 errors":{n:"URLs that returned “not found”. The top two are about 18% of all 20,901 404 errors.",r:[["/pub/winvn/readme.txt",2004],["/pub/winvn/release.txt",1732],["/shuttle/missions/STS-69/mission-STS-69.html",683],["/shuttle/missions/sts-68/ksc-upclose.gif",428],["/history/apollo/a-001/a-001-patch-small.gif",384],["/history/apollo/sa-1/sa-1-patch-small.gif",383],["/://spacelink.msfc.nasa.gov",381],["/images/crawlerway-logo.gif",374],["/elv/DELTA/uncons.htm",372],["/history/apollo/pad-abort-test-1/pad-abort-test-1-patch-small.gif",359]]}};
+var tb=document.getElementById("tabs");
+function show(k){Object.keys(TOP).forEach(function(x,i){tb.children[i].setAttribute("aria-pressed",x==k)});document.getElementById("tabnote").textContent=TOP[k].n;bars("toplist",TOP[k].r,k=="404 errors"?"bad":"")}
+Object.keys(TOP).forEach(function(k){var b=document.createElement("button");b.textContent=k;b.setAttribute("aria-pressed","false");b.onclick=function(){show(k)};tb.appendChild(b)});
+show("Hosts");
+bars("status",[["200",3100522],["304",266773],["302",73070],["404",20901],["403",225],["500",65],["501",41],["400",15]],"",function(r){return fmt(r[1])+" ("+(r[1]/3461612*100).toFixed(2)+"%)"});
+bars("bytes",[["13 Jul",2634775361],["6 Jul",2219011831],["3 Jul",2085328363],["5 Jul",2051241854],["7 Jul",1952296797],["14 Jul",1922512157],["4 Jul",1744473383],["12 Jul",1715160611],["1 Jul",1617628039],["2 Jul",1531780088]],"alt",function(r){return (r[1]/1073741824).toFixed(2)+" GiB"});
+bars("errs",[["27 Aug",1.27],["26 Aug",1.18],["6 Aug",1.15],["9 Jul",0.99],["20 Aug",0.97],["7 Aug",0.94],["19 Jul",0.88],["24 Aug",0.80],["8 Jul",0.78],["25 Aug",0.77]],"bad",function(r){return r[1].toFixed(2)+"%"});
+</script>
+</body>
+</html>
