@@ -1,5 +1,7 @@
 # NASA Web Server Log API
 
+**Live API:** https://nasa-log-analysis.onrender.com/docs (free tier: the first request can take about a minute to wake up)
+
 A small FastAPI service that answers questions about 3.46 million NASA web server log rows (July and August 1995).
 
 **What it is:** a read-only REST API over a Parquet export of the cleaned Hive table `nasa_clean`.

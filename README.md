@@ -2,6 +2,8 @@
 
 An automated Big Data pipeline to ingest, store, clean, and analyze web server access logs.
 
+**Live API:** https://nasa-log-analysis.onrender.com/docs (free tier: the first request can take about a minute to wake up)
+
 ---
 
 ## Dataset
