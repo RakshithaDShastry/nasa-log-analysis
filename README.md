@@ -2,7 +2,7 @@
 
 An automated Big Data pipeline to ingest, store, clean, and analyze web server access logs.
 
-**Live API:** https://nasa-log-analysis.onrender.com/docs (free tier: the first request can take about a minute to wake up)
+**Live API:** https://nasa-log-analysis.onrender.com/docs
 
 ---
 
@@ -82,6 +82,20 @@ The project executes 8 analytical queries:
 - **Data gaps**: There is no data on 29, 30, 31 July and 2 August 1995.
 - **Client hosts**: Top hosts are mostly commercial ISP proxies (Prodigy, AOL). One host represents many users.
 - **Resource requests**: Top URLs are logo images and icons. Query 4 counts individual file requests, not complete page visits.
+
+## Charts
+
+![Requests per day](charts/c1_requests_per_day.png)
+Busiest day: 13 July 1995 (134,203 requests). The shaded days have no data.
+
+![Requests per hour](charts/c2_requests_per_hour.png)
+Quietest at 04:00, busiest at 15:00 (server time).
+
+![Status codes](charts/c5_status_codes.png)
+89.57% of requests returned HTTP 200.
+
+![Top 404 URLs](charts/c6_top_404_urls.png)
+Missing files that were requested most often.
 
 ---
 
